@@ -1,0 +1,12 @@
+ExamSmart V0.3 Beta — component tests
+PASS JavaScript syntax (app.js, qr.js, qr-read.js, sw.js, math-config.js)
+PASS Score 23/30=7.67; 35/40=8.75; 50/50=10.00; wrong/multiple/unanswered=0.
+PASS 100 randomized answer permutations preserve correct answer; NO shuffle preserves original correct index.
+PASS AES-GCM/PBKDF2 round trip.
+PASS QR generated matrix and synthetic clean-image decode: 8 variants x 50 answers, encrypted payload 822 chars, 97 modules.
+PASS F40 synthetic JPEG: MSSV 20260001, code 101, 35 correct/3 wrong/2 blank; expected 8.75.
+PASS F50 synthetic JPEG: MSSV 20260001, code 101, 45 correct/3 wrong/2 blank; expected 9.00.
+PASS XLSX export opens in openpyxl; 50-question bank and 40/50 answer keys read by app parser; score numeric with 0.00 format.
+PASS DOCX export opens in python-docx; test document includes one embedded image.
+NOT TESTED: actual browser UI (localhost blocked by execution environment), iPhone/Android camera, Windows installation, PWA offline behavior, live Supabase authentication/RLS, GitHub deployment, math rendering in browser, real photo accuracy.
+Synthetic tests do not establish OMR accuracy on real exams.
