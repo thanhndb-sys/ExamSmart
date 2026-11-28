@@ -1,0 +1,6 @@
+ExamSmart – Smart Exam & Grading
+Founder & Developer: TS. Nguyễn Đặng Bình Thành
+DCE, SCLS, HUST
+© 2026 Nguyễn Đặng Bình Thành. All rights reserved.
+Developed with AI assistance from ChatGPT.
+Third-party libraries retain their respective licenses.
