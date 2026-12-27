@@ -1,14 +1,34 @@
-// Nhận dạng phiếu trả lời trắc nghiệm "Phiếu A4-40-Ngang" (CH2007).
-// Toạ độ chuẩn đo trên file PDF mẫu, đơn vị point (1/72 inch), gốc ở góc trên trái trang A4.
+// Nhận dạng phiếu trả lời trắc nghiệm theo MẪU PHIẾU (template).
+// Mỗi mẫu mô tả toạ độ chuẩn trên trang (đơn vị tuỳ ý, thường là point 1/72 inch, gốc góc trên trái):
+//   corners: 4 ô vuông định vị [TL, TR, BR, BL]; inner: các ô vuông nhỏ khác (tuỳ chọn, giúp nắn ảnh chính xác hơn)
+//   r: bán kính ô tròn; opts: chữ cái phương án ('ABCD' hoặc 'ABCDE')
+//   blocks: [{xs:[x từng phương án], ys:[y từng câu]}] — câu đánh số lần lượt theo khối, từ trên xuống
+//   made, sbd: {xs:[x từng chữ số], ys:[y của 0..9]} (tuỳ chọn)
 const OMR = (() => {
-  const CORNERS = [[74.75, 301.2], [519.96, 301.2], [519.96, 607.8], [74.75, 607.8]]; // TL, TR, BR, BL
-  const INNER = [84.0, 149.76, 254.99, 320.76, 386.63, 452.28].flatMap(x => [[x, 391.69], [x, 536.52]]);
-  const ROWS = [404.92, 417.96, 431.16, 444.35, 457.47, 470.55, 483.72, 496.92, 510.11, 523.32];
-  const MADE_X = [97.34, 110.4, 123.5];
-  const SBD_X = [163.01, 176.14, 189.24, 202.44, 215.64, 228.7];
-  const ANS_X = [[268.2, 281.4, 294.6, 307.75], [333.96, 347.16, 360.31, 373.32],
-                 [399.72, 412.92, 426.12, 439.3], [465.48, 478.68, 491.86, 504.84]];
-  const R_IN = 2.9, R_RING = 6.4;
+  const BUILTIN = {
+    id: 'a4-40-ngang', name: 'Phiếu A4-40-Ngang (CH2007)', page: [595.28, 841.89], r: 4.4, opts: 'ABCD',
+    corners: [[74.75, 301.2], [519.96, 301.2], [519.96, 607.8], [74.75, 607.8]],
+    inner: [84.0, 149.76, 254.99, 320.76, 386.63, 452.28].flatMap(x => [[x, 391.69], [x, 536.52]]),
+    made: { xs: [97.34, 110.4, 123.5], ys: null }, sbd: { xs: [163.01, 176.14, 189.24, 202.44, 215.64, 228.7], ys: null },
+    blocks: [[268.2, 281.4, 294.6, 307.75], [333.96, 347.16, 360.31, 373.32], [399.72, 412.92, 426.12, 439.3], [465.48, 478.68, 491.86, 504.84]].map(xs => ({ xs, ys: null }))
+  };
+  { const ROWS = [404.92, 417.96, 431.16, 444.35, 457.47, 470.55, 483.72, 496.92, 510.11, 523.32];
+    BUILTIN.made.ys = ROWS; BUILTIN.sbd.ys = ROWS; BUILTIN.blocks.forEach(b => b.ys = ROWS); }
+
+  // chuẩn hoá mẫu: tính các đại lượng dẫn xuất
+  function prep(T) {
+    if (T._p) return T;
+    const qs = []; (T.blocks || []).forEach(b => b.ys.forEach(y => qs.push({ xs: b.xs, y })));
+    let gap = Infinity;                   // khoảng cách nhỏ nhất giữa hai ô kề nhau trong cùng một khối
+    for (const g of [...(T.blocks || []), T.made, T.sbd].filter(Boolean)) for (const arr of [g.xs, g.ys]) {
+      const v = [...arr].sort((p, q) => p - q); for (let i = 1; i < v.length; i++) gap = Math.min(gap, v[i] - v[i - 1]); }
+    if (!isFinite(gap)) gap = T.r * 3;
+    const cx = T.corners.reduce((s, c) => s + c[0], 0) / 4;
+    const sq = T.sqOut || Math.max(T.r * 2, 6);
+    return Object.assign(T, { _p: true, qs, count: qs.length, rIn: T.rIn || T.r * 0.66, rRing: T.rRing || Math.min(T.r * 1.45, gap - T.r * 1.15),
+      _ref: (T.inner?.length ? T.inner : T.corners).map(([x, y]) => [x, y, x < cx ? sq : -sq]) });
+  }
+  prep(BUILTIN);
 
   // ---------- đại số: homography ----------
   function solve(A, b) {               // Gauss, A n×n
@@ -85,19 +105,21 @@ const OMR = (() => {
     return (x, y) => { const xi = Math.max(0, Math.min(w - 2, x)), yi = Math.max(0, Math.min(h - 2, y)), x0 = xi | 0, y0 = yi | 0, fx = xi - x0, fy = yi - y0, i = y0 * w + x0;
       return g[i] * (1 - fx) * (1 - fy) + g[i + 1] * fx * (1 - fy) + g[i + w] * (1 - fx) * fy + g[i + w + 1] * fx * fy; };
   }
-  function darkness(H, at, x, y) {        // 1 − (độ sáng lòng ô / độ sáng giấy xung quanh)
+  function darkness(T, H, at, x, y) {
+    const R_IN = T.rIn, R_RING = T.rRing;        // 1 − (độ sáng lòng ô / độ sáng giấy xung quanh)
     let si = 0, ni = 0, ring = [];
     for (let r = 0.4; r <= R_IN; r += 0.6) for (let a = 0; a < 6.283; a += 0.5 / Math.max(r, 0.5)) { const [u, v] = proj(H, x + r * Math.cos(a), y + r * Math.sin(a)); si += at(u, v); ni++; }
     for (let a = 0; a < 6.283; a += 0.2) { const [u, v] = proj(H, x + R_RING * Math.cos(a), y + R_RING * Math.sin(a)); ring.push(at(u, v)); }
     ring.sort((p, q) => q - p); const paper = ring.slice(0, Math.ceil(ring.length * 0.5)).reduce((s, v) => s + v, 0) / Math.ceil(ring.length * 0.5);
     return Math.max(0, 1 - (si / ni) / Math.max(paper, 1));
   }
-  function squareScore(H, at) {           // các ô vuông nhỏ phải đen, giấy cạnh đó phải sáng
-    let s = 0; for (const [x, y] of INNER) { const inn = at(...proj(H, x, y)), out = at(...proj(H, x + 9, y)); s += out > 1 ? 1 - inn / out : 0; } return s / INNER.length;
+  function squareScore(T, H, at) {        // các ô vuông phải đen, giấy cạnh đó phải sáng
+    let s = 0; for (const [x, y, dx] of T._ref) { const inn = at(...proj(H, x, y)), out = at(...proj(H, x + dx, y)); s += out > 1 ? 1 - inn / out : 0; } return s / T._ref.length;
   }
 
   // ---------- tìm 4 ô góc ----------
-  function locate(G) {
+  function locate(T, G) {
+    const CORNERS = T.corners, INNER = T.inner || [];
     const m = darkMask(G), sq = squares(components(m, G.w, G.h), G.w, G.h);
     if (sq.length < 4) return null;
     const at = sampler(G);
@@ -106,7 +128,7 @@ const OMR = (() => {
       const tr = list.reduce((a, b) => (b.cx - b.cy > a.cx - a.cy ? b : a)), bl = list.reduce((a, b) => (b.cx - b.cy < a.cx - a.cy ? b : a));
       return [tl, tr, br, bl];
     };
-    const tryQuad = q => { if (new Set(q).size < 4) return null; const H = homography(CORNERS, q.map(c => [c.cx, c.cy])); if (!H) return null; return { H, score: squareScore(H, at), q }; };
+    const tryQuad = q => { if (new Set(q).size < 4) return null; const H = homography(CORNERS, q.map(c => [c.cx, c.cy])); if (!H) return null; return { H, score: squareScore(T, H, at), q }; };
     let best = tryQuad(pick(sq));
     if (!best || best.score < 0.45) {     // dự phòng: thử các ô lớn nhất
       const big = [...sq].sort((a, b) => b.n - a.n).slice(0, 10);
@@ -124,8 +146,8 @@ const OMR = (() => {
       const c = sq.find(s => Math.hypot(s.cx - u, s.cy - v) < Math.max(s.bw, 4) * 1.2);
       if (c) { src.push([x, y]); dst.push([c.cx, c.cy]); }
     }
-    const H = src.length >= 8 ? homography(src, dst) || best.H : best.H;
-    return { H, at, quad: dst.slice(0, 4), score: squareScore(H, at) };
+    const H = src.length >= 6 ? homography(src, dst) || best.H : best.H;
+    return { H, at, quad: dst.slice(0, 4), score: squareScore(T, H, at) };
   }
 
   function threshold(vals) {              // Otsu trên mức đen, kẹp trong [0.3, 0.55]
@@ -146,27 +168,29 @@ const OMR = (() => {
     return { v: null, flag: 'nhiều', all: marked.map(m => m[1]) };
   }
 
-  function read(img) {
-    const G = toGray(img), L = locate(G);
+  function read(img, T = BUILTIN) {
+    T = prep(T);
+    const G = toGray(img), L = locate(T, G);
     if (!L) return { ok: false, error: 'Không tìm thấy đủ 4 ô vuông định vị ở góc phiếu.' };
-    const { H, at } = L, d = (x, y) => darkness(H, at, x, y);
-    const ans = [], ansD = [];
-    for (let q = 0; q < 40; q++) { const xs = ANS_X[Math.floor(q / 10)], y = ROWS[q % 10]; ansD.push(xs.map(x => d(x, y))); }
-    const digD = cols => cols.map(x => ROWS.map(y => d(x, y)));
-    const madeD = digD(MADE_X), sbdD = digD(SBD_X);
+    const { H, at } = L, d = (x, y) => darkness(T, H, at, x, y);
+    const ansD = T.qs.map(q => q.xs.map(x => d(x, q.y)));
+    const digD = g => g ? g.xs.map(x => g.ys.map(y => d(x, y))) : [];
+    const madeD = digD(T.made), sbdD = digD(T.sbd);
     const thr = threshold([...ansD.flat(), ...madeD.flat(), ...sbdD.flat()]);
-    ansD.forEach(r => ans.push(pickOne(r, thr)));
+    const ans = ansD.map(r => pickOne(r, thr));
     const digits = D => D.map(c => pickOne(c, thr));
     const made = digits(madeD), sbd = digits(sbdD);
     const str = arr => arr.map(p => p.v === null ? '?' : String(p.v)).join('');
-    return { ok: true, H, scale: G.scale, quad: L.quad, quality: L.score, thr,
+    return { ok: true, H, scale: G.scale, quad: L.quad, quality: L.score, thr, tpl: T.id, count: T.count,
       made: str(made), madeFlags: made.map(p => p.flag), sbd: str(sbd), sbdFlags: sbd.map(p => p.flag),
-      answers: ans.map(p => p.v === null ? '' : 'ABCD'[p.v]), flags: ans.map(p => p.flag), dark: ansD };
+      answers: ans.map(p => p.v === null ? '' : T.opts[p.v]), flags: ans.map(p => p.flag), dark: ansD };
   }
-  // vị trí ô (để vẽ kết quả lên ảnh): q 0..39, k 0..3
-  const bubble = (H, scale, q, k) => { const [u, v] = proj(H, ANS_X[Math.floor(q / 10)][k], ROWS[q % 10]); return [u / scale, v / scale]; };
-  const digitBubble = (H, scale, which, col, dgt) => { const [u, v] = proj(H, (which === 'made' ? MADE_X : SBD_X)[col], ROWS[dgt]); return [u / scale, v / scale]; };
-  const radiusPx = (H, scale) => { const a = proj(H, 300, 450), b = proj(H, 304.4, 450); return Math.hypot(a[0] - b[0], a[1] - b[1]) / scale; };
-  return { read, bubble, digitBubble, radiusPx };
+  // vị trí ô (để vẽ kết quả lên ảnh)
+  const bubble = (H, scale, q, k, T = BUILTIN) => { const Q = prep(T).qs[q]; const [u, v] = proj(H, Q.xs[k], Q.y); return [u / scale, v / scale]; };
+  const digitBubble = (H, scale, which, col, dgt, T = BUILTIN) => { const g = T[which]; const [u, v] = proj(H, g.xs[col], g.ys[dgt]); return [u / scale, v / scale]; };
+  const radiusPx = (H, scale, T = BUILTIN) => { const c = T.corners[0], a = proj(H, c[0], c[1]), b = proj(H, c[0] + T.r, c[1]); return Math.hypot(a[0] - b[0], a[1] - b[1]) / scale; };
+  // công cụ cho trang tạo mẫu
+  const tools = { toGray, darkMask, components, squares, homography, proj, prep };
+  return { read, bubble, digitBubble, radiusPx, prep, BUILTIN, tools };
 })();
 if (typeof module !== 'undefined') module.exports = OMR;

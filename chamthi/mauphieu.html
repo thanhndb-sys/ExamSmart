@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1433">
+<title>Mẫu phiếu trả lời</title>
+<link rel="stylesheet" href="chung.css?v=2">
+<style>
+.wrapc{position:relative;background:#fff;border-radius:10px;overflow:hidden}
+.wrapc canvas{width:100%;display:block}
+.blk{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:10px;margin:6px 0;background:var(--deep)}
+.blk i{width:18px;height:18px;border-radius:4px;display:inline-block}
+.blk .ord{display:flex;gap:4px}.blk .ord button{min-height:36px;padding:0 10px}
+.tpl{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin:6px 0}
+.tpl div{flex:1}
+pre.out{white-space:pre-wrap;font:13px/1.45 ui-monospace,Menlo,monospace;background:var(--deep);border-radius:10px;padding:10px;margin:8px 0}
+</style>
+</head>
+<body>
+<header class="hdr"><b>Mẫu phiếu trả lời</b><a href="index.html">Chấm bài</a><a href="nganhang.html">Ngân hàng đề</a></header>
+<main class="wrap">
+  <p class="mute" id="conn"></p>
+
+  <section class="card">
+    <h2>Các mẫu đang có</h2>
+    <p class="mute">Chọn mẫu cho từng kỳ thi ở tab “Kỳ thi” của trang chấm bài. Bấm tên phiếu để tải file PDF phiếu trắng (nếu có) về in.</p>
+    <div id="tplList"></div>
+  </section>
+
+  <section class="card" style="margin-top:16px">
+    <h2>Thêm mẫu phiếu mới</h2>
+    <p class="mute">Phiếu cần có <b>4 ô vuông đen đặc ở 4 góc</b> vùng tô, ô tô là <b>hình tròn rỗng</b>; khối số báo danh và mã đề xếp 10 hàng (0–9). Tốt nhất dùng file PDF gốc của phiếu trắng; ảnh quét phẳng cũng được, không dùng ảnh chụp nghiêng.</p>
+    <div class="row">
+      <button class="pri" id="btnPick">Chọn file phiếu trắng (PDF hoặc ảnh)</button>
+      <input type="file" id="pick" accept="application/pdf,image/*" hidden>
+      <button id="btnImportJson">Nhập file mẫu (.json)</button>
+      <input type="file" id="pickJson" accept=".json,application/json" hidden>
+    </div>
+    <p class="flag" id="pickNote"></p>
+
+    <div id="editor" hidden>
+      <div class="wrapc"><canvas id="cv"></canvas></div>
+      <div class="fields" style="margin-top:12px">
+        <label>Tên mẫu<input id="tName" placeholder="Ví dụ: Phiếu A4 60 câu – Khoa KTHH"></label>
+        <label>Mã mẫu (không dấu)<input id="tId" placeholder="vd: a4-60-kthh"></label>
+      </div>
+      <h3>Các khối ô tròn máy nhận ra</h3>
+      <p class="mute">Kiểm tra vai trò từng khối (khung màu trên hình). Khối câu trả lời được đánh số câu theo thứ tự trong danh sách; dùng ▲ ▼ để đổi thứ tự.</p>
+      <div id="blocks"></div>
+      <p class="flag" id="chk"></p>
+      <h3>Thử với một phiếu đã tô</h3>
+      <div class="row"><button id="btnTry">Chọn ảnh phiếu đã tô để thử</button><input type="file" id="tryFile" accept="image/*" capture="environment" hidden></div>
+      <div class="wrapc" id="tryBox" hidden><canvas id="cvTry"></canvas></div>
+      <pre class="out" id="tryOut" hidden></pre>
+      <div class="row">
+        <button class="pri" id="btnSave">Lưu mẫu lên Google Drive</button>
+        <button id="btnJson">Tải file mẫu (.json)</button>
+      </div>
+      <p class="flag" id="saveNote"></p>
+    </div>
+  </section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="config.js"></script>
+<script src="api.js?v=2"></script>
+<script src="omr-core.js?v=2"></script>
+<script src="mau-co-san.js?v=2"></script>
+<script src="mau-tool.js?v=2"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const PDFS = { 'a4-40-ngang': 'phieu/Phieu_A4-40-Ngang_CH2007.pdf', 'examsmart-f40': 'phieu/ExamSmart_F40_A4.pdf', 'examsmart-f50': 'phieu/ExamSmart_F50_A4.pdf' };
+const COLORS = { sbd: '#3b4fd8', made: '#8a3fd1', answers: '#11a36b', bo: '#9aa3b5' };
+const ROLE = { sbd: 'Số báo danh', made: 'Mã đề', answers: 'Câu trả lời', bo: 'Bỏ qua' };
+let user = [], draft = null, img = null, k = 1;
+
+function describe(T) { T = OMR.prep(T); return `${T.count} câu · phương án ${T.opts} · SBD ${T.sbd?.xs.length || 0} số${T.made ? ` · mã đề ${T.made.xs.length} số` : ' · không có mã đề'}`; }
+function renderList() {
+  const fixed = [OMR.BUILTIN, ...(window.MAU_CO_SAN || [])];
+  $('tplList').innerHTML = fixed.map(t => `<div class="tpl"><div><b>${PDFS[t.id] ? `<a href="${PDFS[t.id]}" target="_blank" rel="noopener">${esc(t.name)}</a>` : esc(t.name)}</b><div class="mute">${describe(t)} · có sẵn</div></div></div>`).join('') +
+    user.map(t => `<div class="tpl"><div><b>${esc(t.name)}</b><div class="mute">${describe(t)} · mã ${esc(t.id)} · lưu trên Drive</div></div><button data-dl="${esc(t.id)}">Tải .json</button><button class="warn" data-del="${esc(t.id)}">Xoá</button></div>`).join('');
+}
+$('tplList').addEventListener('click', async e => {
+  const id = e.target.dataset.del || e.target.dataset.dl; if (!id) return;
+  const t = user.find(x => x.id === id);
+  if (e.target.dataset.dl) return download(t);
+  if (!confirm(`Xoá mẫu “${t.name}”? Các kỳ thi đang dùng mẫu này sẽ không chấm được nữa.`)) return;
+  try { await api('delDoc', `mauphieu/${id}.json`); user = user.filter(x => x.id !== id); renderList(); } catch (err) { alert('Không xoá được: ' + err.message); }
+});
+async function load() {
+  if (!apiKey() || !apiUrl()) { $('conn').innerHTML = 'Máy này chưa có liên kết truy cập. Mở trang <a href="index.html">Chấm bài</a> bằng liên kết cài đặt trước; vẫn xem và tạo thử mẫu được nhưng chưa lưu lên Drive.'; renderList(); return; }
+  try { const L = await api('getDocs', 'mauphieu/'); user = (L || []).map(d => d.data).filter(t => t && t.id && t.blocks); $('conn').textContent = ''; }
+  catch (e) { $('conn').textContent = 'Không đọc được mẫu trên Drive: ' + e.message; }
+  renderList();
+}
+function download(T) {
+  const { _p, qs, count, rIn, rRing, _ref, ...clean } = T;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(clean, null, 1)], { type: 'application/json' }));
+  a.download = (T.id || 'mau-phieu') + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+// ---------- đọc file phiếu trắng ----------
+$('btnPick').addEventListener('click', () => $('pick').click());
+$('pick').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  $('pickNote').textContent = 'Đang phân tích phiếu…';
+  try {
+    let canvas, pageW = 595.28;
+    if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
+      if (!window.pdfjsLib) throw new Error('chưa tải được thư viện đọc PDF (cần mạng)');
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      const pdf = await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise, page = await pdf.getPage(1);
+      const v0 = page.getViewport({ scale: 1 }); pageW = v0.width;
+      const vp = page.getViewport({ scale: 2200 / Math.max(v0.width, v0.height) });
+      canvas = document.createElement('canvas'); canvas.width = Math.round(vp.width); canvas.height = Math.round(vp.height);
+      const ctx = canvas.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    } else {
+      const bmp = await createImageBitmap(f, { imageOrientation: 'from-image' }); const s = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+      canvas = document.createElement('canvas'); canvas.width = Math.round(bmp.width * s); canvas.height = Math.round(bmp.height * s);
+      canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    }
+    const r = MauTool.detect(canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height), pageW);
+    if (!r.ok) { $('pickNote').textContent = r.error; return; }
+    img = canvas; draft = r.draft; k = canvas.width / draft.page[0];
+    const base = f.name.replace(/\.[^.]+$/, '');
+    $('tName').value = base; $('tId').value = slug(base);
+    $('pickNote').textContent = `Nhận ra 4 ô góc, ${draft.inner.length} ô vuông phụ và ${draft.blocks.length} khối ô tròn.`;
+    $('editor').hidden = false; renderEditor();
+  } catch (err) { $('pickNote').textContent = 'Không đọc được file: ' + (err.message || err); }
+});
+$('btnImportJson').addEventListener('click', () => $('pickJson').click());
+$('pickJson').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const T = JSON.parse(await f.text()); if (!T.corners || !T.blocks) throw new Error('không phải file mẫu phiếu');
+    const err = MauTool.check(T); if (err.length) throw new Error(err.join(' '));
+    if (!confirm(`Lưu mẫu “${T.name}” (${describe(T)}) lên Drive?`)) return;
+    await saveTpl(T); $('pickNote').textContent = 'Đã lưu mẫu ' + T.name + '.';
+  } catch (err) { $('pickNote').textContent = 'Không nhập được: ' + (err.message || err); }
+});
+const slug = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'mau-phieu';
+
+// ---------- chỉnh vai trò các khối ----------
+function current() { return MauTool.build(draft, { id: $('tId').value.trim() || 'mau-phieu', name: $('tName').value.trim() || 'Mẫu phiếu' }); }
+function renderEditor() {
+  const cv = $('cv'); cv.width = img.width; cv.height = img.height;
+  const ctx = cv.getContext('2d'); ctx.drawImage(img, 0, 0);
+  ctx.lineWidth = Math.max(3, img.width / 400);
+  const box = (x, y, s, c) => { ctx.strokeStyle = c; ctx.strokeRect(x * k - s, y * k - s, 2 * s, 2 * s); };
+  draft.corners.forEach(([x, y]) => box(x, y, draft.r * k * 2.4, '#e8452c'));
+  draft.inner.forEach(([x, y]) => box(x, y, draft.r * k * 1.6, '#f0a020'));
+  let q = 0;
+  const labels = draft.blocks.map(b => { if (b.role !== 'answers') return ROLE[b.role]; const a = q + 1; q += b.ys.length; return `Câu ${a}–${q}`; });
+  draft.blocks.forEach((b, i) => {
+    const pad = draft.r * 1.8, x0 = (b.xs[0] - pad) * k, y0 = (b.ys[0] - pad) * k, x1 = (b.xs[b.xs.length - 1] + pad) * k, y1 = (b.ys[b.ys.length - 1] + pad) * k;
+    ctx.strokeStyle = COLORS[b.role]; ctx.setLineDash(b.role === 'bo' ? [10, 8] : []); ctx.strokeRect(x0, y0, x1 - x0, y1 - y0); ctx.setLineDash([]);
+    ctx.fillStyle = COLORS[b.role]; ctx.font = `bold ${Math.round(img.width / 55)}px system-ui`; ctx.fillText(`${i + 1}. ${labels[i]}`, x0, y0 - 6);
+  });
+  $('blocks').innerHTML = draft.blocks.map((b, i) => `<div class="blk"><i style="background:${COLORS[b.role]}"></i>
+    <div><b>Khối ${i + 1}</b> · ${b.xs.length} cột × ${b.ys.length} hàng · ${labels[i]}
+      <div><select data-role="${i}" aria-label="Vai trò khối ${i + 1}">${Object.entries(ROLE).map(([v, t]) => `<option value="${v}" ${v === b.role ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
+    <div class="ord"><button data-up="${i}" aria-label="Lên">▲</button><button data-dn="${i}" aria-label="Xuống">▼</button></div></div>`).join('');
+  const T = current(), err = MauTool.check(T);
+  $('chk').textContent = err.length ? err.join(' ') : `Mẫu hợp lệ: ${describe(T)}.`;
+  $('btnSave').disabled = !!err.length;
+}
+$('blocks').addEventListener('change', e => { const i = e.target.dataset.role; if (i === undefined) return; const v = e.target.value;
+  if (v === 'sbd' || v === 'made') draft.blocks.forEach(b => { if (b.role === v) b.role = 'bo'; });
+  draft.blocks[+i].role = v; renderEditor(); });
+$('blocks').addEventListener('click', e => { const u = e.target.dataset.up, d = e.target.dataset.dn, i = +(u ?? d); if (u === undefined && d === undefined) return;
+  const j = u !== undefined ? i - 1 : i + 1; if (j < 0 || j >= draft.blocks.length) return;
+  [draft.blocks[i], draft.blocks[j]] = [draft.blocks[j], draft.blocks[i]]; renderEditor(); });
+['tName', 'tId'].forEach(id => $(id).addEventListener('input', () => { if (id === 'tName' && !$('tId').dataset.touched) $('tId').value = slug($('tName').value); if (id === 'tId') $('tId').dataset.touched = 1; renderEditor(); }));
+
+// ---------- thử với phiếu đã tô ----------
+$('btnTry').addEventListener('click', () => $('tryFile').click());
+$('tryFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const bmp = await createImageBitmap(f, { imageOrientation: 'from-image' }), s = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+  const c = $('cvTry'); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s); const ctx = c.getContext('2d'); ctx.drawImage(bmp, 0, 0, c.width, c.height);
+  const T = OMR.prep(current()), r = OMR.read(ctx.getImageData(0, 0, c.width, c.height), T);
+  $('tryOut').hidden = false; $('tryBox').hidden = !r.ok;
+  if (!r.ok) { $('tryOut').textContent = r.error; return; }
+  const rad = OMR.radiusPx(r.H, r.scale, T) * 1.3; ctx.lineWidth = Math.max(2, rad / 3); ctx.strokeStyle = '#3b4fd8';
+  const ring = ([x, y]) => { ctx.beginPath(); ctx.arc(x, y, rad, 0, 7); ctx.stroke(); };
+  r.answers.forEach((a, q) => { if (a) ring(OMR.bubble(r.H, r.scale, q, T.opts.indexOf(a), T)); });
+  for (const w of ['made', 'sbd']) if (T[w]) [...r[w]].forEach((d, col) => { if (/\d/.test(d)) ring(OMR.digitBubble(r.H, r.scale, w, col, +d, T)); });
+  $('tryOut').textContent = `Số báo danh: ${r.sbd}\nMã đề: ${r.made || '(không có)'}\nChất lượng ảnh: ${Math.round(r.quality * 100)}%\n` +
+    r.answers.map((a, i) => `${String(i + 1).padStart(2, ' ')}:${a || '–'}${r.flags[i] && r.flags[i] !== 'trống' ? '(' + r.flags[i] + ')' : ''}`).join('  ');
+});
+
+// ---------- lưu ----------
+async function saveTpl(T) {
+  const { _p, qs, count, rIn, rRing, _ref, ...clean } = T;
+  if ([OMR.BUILTIN, ...(window.MAU_CO_SAN || [])].some(t => t.id === clean.id)) throw new Error('mã mẫu trùng với một mẫu có sẵn, hãy đổi mã khác');
+  await api('putDoc', `mauphieu/${clean.id}.json`, clean);
+  user = user.filter(x => x.id !== clean.id).concat(clean); renderList();
+}
+$('btnSave').addEventListener('click', async () => {
+  const T = current(), err = MauTool.check(T); if (err.length) return;
+  if (user.some(x => x.id === T.id) && !confirm(`Đã có mẫu mã “${T.id}”. Ghi đè?`)) return;
+  $('btnSave').disabled = true; $('saveNote').textContent = 'Đang lưu…';
+  try { await saveTpl(T); $('saveNote').textContent = `Đã lưu “${T.name}”. Vào tab Kỳ thi của trang chấm bài để chọn mẫu này.`; }
+  catch (e) { $('saveNote').textContent = 'Không lưu được: ' + (e.message || e); }
+  $('btnSave').disabled = false;
+});
+$('btnJson').addEventListener('click', () => download(current()));
+load();
+}
+</script>
+</body>
+</html>

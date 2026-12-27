@@ -1,1 +1,36 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#124a92"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><link rel="stylesheet" href="style.css"><title>ExamSmart</title></head><body><aside><h1>▣ ExamSmart</h1><small>V0.4.4.1 Beta · Founder Edition</small><nav id="nav"></nav></aside><main><header><div><strong>ExamSmart</strong><small id="status">Khởi động…</small></div><button id="newExam">＋ Tạo kỳ thi mới</button></header><section id="view"></section><footer>ExamSmart V0.4.4.1 Beta · © 2026 Nguyễn Đặng Bình Thành · DCE, SCLS, HUST · Dữ liệu lưu trên thiết bị</footer></main><dialog id="modal"><form id="form"><h2 id="dialogTitle"></h2><div id="fields"></div><div class="actions"><button type="button" class="secondary" id="cancel">Hủy</button><button type="submit">Lưu</button></div></form></dialog><input type="file" id="restore" accept=".json,application/json" hidden><script src="jszip.min.js"></script><script src="qr.js"></script><script src="qr-read.js"></script><script src="config.js"></script><script src="math-config.js"></script><script src="vendor/tex-svg-full.js" defer></script><script src="app.js?v=0441" defer></script></body></html>
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#124a92">
+<link rel="icon" href="icon-192.png">
+<title>ExamSmart</title>
+<style>
+:root{--ink:#14233b;--mute:#5b6b82;--line:#d9e2ee;--bg:#f3f7fc;--pri:#124a92;--card:#fff}
+*{box-sizing:border-box}body{margin:0;font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+.wrap{max-width:860px;margin:0 auto;padding:28px 18px 40px}
+h1{font-size:30px;margin:0 0 4px;color:var(--pri)}p.sub{margin:0 0 26px;color:var(--mute)}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+a.card{display:block;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;text-decoration:none;color:inherit;transition:border-color .15s,transform .15s}
+a.card:hover{border-color:var(--pri);transform:translateY(-2px)}
+a.card h2{font-size:19px;margin:0 0 6px;color:var(--pri)}a.card p{margin:0;color:var(--mute);font-size:15px}
+a.card.main{border-width:2px;border-color:var(--pri)}
+footer{margin-top:34px;color:var(--mute);font-size:13px;border-top:1px solid var(--line);padding-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>ExamSmart</h1>
+  <p class="sub">Soạn đề, quản lý ngân hàng câu hỏi và chấm thi trắc nghiệm bằng camera điện thoại. Dữ liệu lưu trong Google Drive của chủ ứng dụng.</p>
+  <div class="grid">
+    <a class="card main" href="chamthi/"><h2>Chấm thi trắc nghiệm</h2><p>Đưa phiếu vào camera, máy tự đọc mã đề, số báo danh, chấm điểm và lưu kết quả vào Google Sheet.</p></a>
+    <a class="card" href="chamthi/nganhang.html"><h2>Ngân hàng câu hỏi &amp; trộn đề</h2><p>Ngân hàng theo từng học phần, nhập từ Excel, trộn đề theo khung, xuất Word và tạo sẵn đáp án để chấm.</p></a>
+    <a class="card" href="chamthi/mauphieu.html"><h2>Mẫu phiếu trả lời</h2><p>Thêm loại phiếu trắc nghiệm mới từ file PDF hoặc ảnh phiếu trắng.</p></a>
+    <a class="card" href="v03/"><h2>ExamSmart V0.4 (bản lưu trữ)</h2><p>Bản cũ, chạy không cần đăng nhập, dữ liệu chỉ nằm trên thiết bị đã dùng. Dùng để xem lại hoặc sao lưu dữ liệu cũ.</p></a>
+  </div>
+  <footer>© 2026 Nguyễn Đặng Bình Thành · Khoa Kỹ thuật Hóa học, Trường Hóa và Khoa học Sự sống, ĐHBK Hà Nội</footer>
+</div>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.getRegistrations().then(rs=>rs.forEach(r=>{if(new URL(r.scope).pathname.replace(/\/$/,'').endsWith('/ExamSmart')||r.active?.scriptURL.endsWith('/ExamSmart/sw.js'))r.update()}));</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 {
 // Đáp án KHÔNG nằm trong mã nguồn công khai: chúng chỉ lưu trong Google Sheet của chủ ứng dụng.
-const N = 40, PT = 10 / N, LS = 'chamthi-gh-v1';
+const LS = 'chamthi-gh-v1';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = x => (x ?? 0).toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -9,30 +9,19 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const S = { exams: {}, results: {}, cur: null, examId: null, tab: 'scan' };
 const ex = () => S.exams[S.examId];
 const res = () => (S.results[S.examId] ||= []);
-function defaultExam() { return { id: 'ck2026', name: 'CH2007 – Cuối kỳ 12/2026', date: today(), keys: {}, map: {}, roster: [], created: Date.now() }; }
+// ---- mẫu phiếu ----
+const TPLS = { [OMR.BUILTIN.id]: OMR.BUILTIN };
+(window.MAU_CO_SAN || []).forEach(t => TPLS[t.id] = OMR.prep(t));
+const tplOf = e => TPLS[e?.opts?.tpl] || OMR.BUILTIN;
+const tpl = () => tplOf(ex());
+const nQ = () => tpl().count, OPTS = () => tpl().opts, sbdLen = () => tpl().sbd?.xs.length || 0, madeLen = () => tpl().made?.xs.length || 0;
+async function loadTemplates() {          // mẫu phiếu do người dùng thêm (lưu trên Drive)
+  try { const L = await api('getDocs', 'mauphieu/'); (L || []).forEach(d => { if (d.data?.id && d.data.blocks) TPLS[d.data.id] = OMR.prep(d.data); }); } catch (e) { console.warn('mẫu phiếu', e); }
+}
+function defaultExam() { return { id: 'ck2026', name: 'CH2007 – Cuối kỳ 12/2026', date: today(), keys: {}, map: {}, opts: { tpl: OMR.BUILTIN.id }, roster: [], created: Date.now() }; }
 
 // ====================== LƯU TRỮ (Google Sheets / Drive qua Apps Script) ======================
 // ---- kết nối máy chủ Google Apps Script (lưu vào Google Drive của chủ ứng dụng) ----
-const CFG = window.CHAMTHI_CONFIG || {};
-const KEY_LS = 'chamthi-api-key';
-const ID_LS = 'chamthi-api-id';
-// Liên kết cài đặt: .../chamthi/#s=<mã triển khai Apps Script>&key=<32 ký tự>
-function parseSetup(t) {
-  t = String(t || '');
-  const k = t.match(/key=([0-9a-f]{32})/i), d = t.match(/(?:s=|\/macros\/s\/)(AKfy[A-Za-z0-9_-]{20,})/);
-  return { key: k ? k[1] : (/^[0-9a-f]{32}$/i.test(t.trim()) ? t.trim() : ''), id: d ? d[1] : '' };
-}
-(() => { const p = parseSetup(location.hash); if (p.key || p.id) { try { if (p.key) localStorage.setItem(KEY_LS, p.key); if (p.id) localStorage.setItem(ID_LS, p.id); } catch (e) {} history.replaceState(null, '', location.pathname); } })();
-const apiKey = () => { try { return localStorage.getItem(KEY_LS) || ''; } catch (e) { return ''; } };
-const apiId = () => { try { return localStorage.getItem(ID_LS) || ''; } catch (e) { return ''; } };
-const apiUrl = () => CFG.apiUrl || (apiId() ? `https://script.google.com/macros/s/${apiId()}/exec` : '');
-async function api(fn, ...args) {
-  const key = apiKey(), url = apiUrl(); if (!key || !url) throw new Error('Chưa cài đặt liên kết truy cập');
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key, fn, args }) });
-  const j = await r.json();
-  if (!j.ok) throw new Error(j.error || 'Lỗi máy chủ');
-  return j.data;
-}
 let downloads = null, assets = true, SHEET_URL = '', FOLDER_URL = '';
 function saveLocal() {
   try { localStorage.setItem(LS, JSON.stringify({ exams: S.exams, results: Object.fromEntries(Object.entries(S.results).map(([k, L]) => [k, L.map(r => ({ ...r, _img: undefined }))])), examId: S.examId })); } catch (e) {}
@@ -63,7 +52,7 @@ function drop(id) {
 }
 async function initDb() {
   try {
-    const st = await api('getState');
+    const [st] = await Promise.all([api('getState'), loadTemplates()]);
     SHEET_URL = st.sheetUrl; FOLDER_URL = st.folderUrl;
     const L = $('sheetLink'); if (L) { L.href = SHEET_URL; L.hidden = false; }
     const exams = Object.fromEntries(st.exams.map(e => [e.id, e])), results = st.results || {};
@@ -122,16 +111,17 @@ function flash(msg) { note('camNote', msg); clearTimeout(flashT); flashT = setTi
 // ====================== CHẤM ======================
 const studentOf = sbd => ex()?.roster?.find(s => s.sbd === sbd);
 function grade(answers, made) {
-  const key = ex()?.keys?.[made];
-  if (!key || key.length !== N) return null;
+  const K = ex()?.keys || {}, codes = Object.keys(K);
+  const key = K[made] ?? (!madeLen() && codes.length === 1 ? K[codes[0]] : undefined);
+  if (!key || key.length !== nQ()) return null;
   let ok = 0, blank = 0; answers.forEach((a, i) => { if (!a) blank++; else if (a === key[i]) ok++; });
-  return { ok, blank, wrong: N - ok - blank, score: Math.round(ok * PT * 100) / 100, key };
+  return { ok, blank, wrong: nQ() - ok - blank, score: Math.round(ok * 10 / nQ() * 100) / 100, key };
 }
 function issues(c) {                       // các vấn đề khiến không tự lưu được
   const out = [];
-  if (/\?/.test(c.made)) out.push('Mã đề tô thiếu hoặc tô nhiều ô.');
+  if (madeLen() && /\?/.test(c.made)) out.push('Mã đề tô thiếu hoặc tô nhiều ô.');
   else if (!grade(c.answers, c.made)) out.push(`Chưa có đáp án mã đề ${c.made}.`);
-  if (!/^\d{6}$/.test(c.sbd)) out.push('Số báo danh tô thiếu hoặc tô nhiều ô.');
+  if (!new RegExp(`^\\d{${sbdLen()}}$`).test(c.sbd)) out.push('Số báo danh tô thiếu hoặc tô nhiều ô.');
   else {
     if (ex().roster?.length && !studentOf(c.sbd)) out.push(`SBD ${c.sbd} không có trong danh sách sinh viên.`);
     if (res().some(r => r.sbd === c.sbd)) out.push(`SBD ${c.sbd} đã được chấm trước đó.`);
@@ -141,7 +131,7 @@ function issues(c) {                       // các vấn đề khiến không t�
   if (er.length) out.push('Có vết tẩy, máy chọn ô đậm hơn: câu ' + er.join(', ') + '.');
   return out;
 }
-function readCanvas(canvas) { return OMR.read(canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)); }
+function readCanvas(canvas) { return OMR.read(canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height), tpl()); }
 
 // vẽ phần trả lời (cắt theo 4 ô góc) kèm vòng đúng/sai
 function drawShot(target, canvas, r, answers, made, sbd) {
@@ -152,14 +142,14 @@ function drawShot(target, canvas, r, answers, made, sbd) {
   const x1 = Math.min(canvas.width, Math.max(...xs) + pad), y1 = Math.min(canvas.height, Math.max(...ys) + pad);
   target.width = Math.round(x1 - x0); target.height = Math.round(y1 - y0);
   const ctx = target.getContext('2d'); ctx.drawImage(canvas, x0, y0, target.width, target.height, 0, 0, target.width, target.height);
-  const rad = OMR.radiusPx(r.H, r.scale) * 1.25; ctx.lineWidth = Math.max(2, rad / 3.5);
+  const T = tpl(), O = T.opts, rad = OMR.radiusPx(r.H, r.scale, T) * 1.25; ctx.lineWidth = Math.max(2, rad / 3.5);
   const ring = (x, y, color, dash) => { ctx.setLineDash(dash ? [rad / 2, rad / 3] : []); ctx.strokeStyle = color; ctx.beginPath(); ctx.arc(x - x0, y - y0, rad, 0, 7); ctx.stroke(); };
   answers.forEach((a, q) => {
-    const k = g ? 'ABCD'.indexOf(g.key[q]) : -1, m = 'ABCD'.indexOf(a);
-    if (m >= 0) { const [x, y] = OMR.bubble(r.H, r.scale, q, m); ring(x, y, !g ? '#3b4fd8' : m === k ? '#11a36b' : '#e8452c'); }
-    if (g && m !== k && k >= 0) { const [x, y] = OMR.bubble(r.H, r.scale, q, k); ring(x, y, '#11a36b', true); }
+    const k = g ? O.indexOf(g.key[q]) : -1, m = a ? O.indexOf(a) : -1;
+    if (m >= 0) { const [x, y] = OMR.bubble(r.H, r.scale, q, m, T); ring(x, y, !g ? '#3b4fd8' : m === k ? '#11a36b' : '#e8452c'); }
+    if (g && m !== k && k >= 0) { const [x, y] = OMR.bubble(r.H, r.scale, q, k, T); ring(x, y, '#11a36b', true); }
   });
-  for (const [which, str] of [['made', made], ['sbd', sbd]]) [...str].forEach((d, col) => { if (/\d/.test(d)) { const [x, y] = OMR.digitBubble(r.H, r.scale, which, col, +d); ring(x, y, '#3b4fd8'); } });
+  for (const [which, str] of [['made', made], ['sbd', sbd]]) if (T[which]) [...str].slice(0, T[which].xs.length).forEach((d, col) => { if (/\d/.test(d)) { const [x, y] = OMR.digitBubble(r.H, r.scale, which, col, +d, T); ring(x, y, '#3b4fd8'); } });
   ctx.setLineDash([]);
 }
 
@@ -235,7 +225,7 @@ function loop() {
   const hint = $('hint');
   if (waitClear) {                         // chờ đổi sang tờ khác
     if (!r.ok) lost++; else lost = 0;
-    if (lost >= 2 || (r.ok && /^\d{6}$/.test(r.sbd) && r.sbd !== waitClear)) { waitClear = null; lost = 0; }
+    if (lost >= 2 || (r.ok && new RegExp(`^\\d{${sbdLen()}}$`).test(r.sbd) && r.sbd !== waitClear)) { waitClear = null; lost = 0; }
     else { hint.textContent = `Đã lưu SBD ${waitClear}. Đặt tờ tiếp theo…`; good = 0; return; }
   }
   if (r.ok && r.quality > 0.75) { good++; hint.textContent = 'Giữ yên…'; }
@@ -279,13 +269,13 @@ async function process(canvas, fromCam) {
   if (!fromCam && $('optAuto').checked && !issues(c).length) {
     const { rec, st } = await commit(c);
     beep(true); S.cur = null; $('res').hidden = true;
-    showQuick(`Đã lưu SBD ${rec.sbd}${st ? ' · ' + st.name : ''}: ${fmt(rec.score)} điểm (${rec.ok}/${N} câu đúng).`);
+    showQuick(`Đã lưu SBD ${rec.sbd}${st ? ' · ' + st.name : ''}: ${fmt(rec.score)} điểm (${rec.ok}/${nQ()} câu đúng).`);
     return;
   }
   if (fromCam && $('optAuto').checked && !issues(c).length) {
     const { rec, st } = await commit(c);
     beep(true); waitClear = rec.sbd; lost = 0;
-    toast(`${rec.sbd}${st ? ' · ' + st.name : ''} — ${fmt(rec.score)} điểm (${rec.ok}/${N})`);
+    toast(`${rec.sbd}${st ? ' · ' + st.name : ''} — ${fmt(rec.score)} điểm (${rec.ok}/${nQ()})`);
     return;
   }
   if (fromCam) { stopCam(); beep(false); }
@@ -298,7 +288,7 @@ function renderCur() {
   c.made = $('fMade').value.trim(); c.sbd = $('fSbd').value.trim();
   const g = grade(c.answers, c.made), st = studentOf(c.sbd);
   $('sScore').textContent = g ? fmt(g.score) : '–';
-  $('sDetail').textContent = g ? `Đúng ${g.ok}/${N} · Sai ${g.wrong} · Bỏ trống ${g.blank}` : '';
+  $('sDetail').textContent = g ? `Đúng ${g.ok}/${nQ()} · Sai ${g.wrong} · Bỏ trống ${g.blank}` : '';
   $('sWho').textContent = st ? `${st.name}${st.lop ? ' · ' + st.lop : ''}${st.mssv ? ' · MSSV ' + st.mssv : ''}` : '';
   $('sFlags').textContent = issues(c).join(' ');
   $('qgrid').innerHTML = gridHtml(c.answers, c.flags, g);
@@ -310,7 +300,7 @@ function gridHtml(answers, flags, g) {
     return `<button class="q ${cls} ${flags[i] && flags[i] !== 'trống' ? 'fl' : ''}" data-i="${i}"><span>${i + 1}</span><b>${a || '–'}</b>${g && a !== k ? `<span>${k}</span>` : ''}</button>`;
   }).join('');
 }
-const cycle = a => { const seq = ['A', 'B', 'C', 'D', '']; return seq[(seq.indexOf(a) + 1) % seq.length]; };
+const cycle = a => { const seq = [...OPTS(), '']; return seq[(seq.indexOf(a) + 1) % seq.length]; };
 $('qgrid').addEventListener('click', e => {
   const b = e.target.closest('.q'); if (!b) return; const i = +b.dataset.i;
   S.cur.answers[i] = cycle(S.cur.answers[i]); S.cur.flags[i] = ''; renderCur();
@@ -319,8 +309,8 @@ $('qgrid').addEventListener('click', e => {
 $('btnDrop').addEventListener('click', () => { const cam = S.cur?.fromCam; S.cur = null; $('res').hidden = true; $('stage').hidden = false; if (cam) startCam(); });
 $('btnSave').addEventListener('click', async () => {
   const c = S.cur; if (!c) return; renderCur();
-  if (!grade(c.answers, c.made)) return note('sFlags', 'Chưa lưu: mã đề chưa có đáp án đủ 40 câu.');
-  if (!/^\d{6}$/.test(c.sbd)) { note('sFlags', 'Chưa lưu: số báo danh cần đủ 6 chữ số.'); return $('fSbd').focus(); }
+  if (!grade(c.answers, c.made)) return note('sFlags', `Chưa lưu: mã đề chưa có đáp án đủ ${nQ()} câu.`);
+  if (!new RegExp(`^\\d{${sbdLen()}}$`).test(c.sbd)) { note('sFlags', `Chưa lưu: số báo danh cần đủ ${sbdLen()} chữ số.`); return $('fSbd').focus(); }
   const dup = res().find(x => x.sbd === c.sbd);
   if (dup && !(await ask(`SBD ${c.sbd} đã có kết quả ${fmt(dup.score)} điểm. Thay bằng kết quả mới?`))) return;
   const { rec } = await commit(c);
@@ -355,7 +345,7 @@ function renderList() {
   $('kpis').innerHTML = s ? `<div><b>${s.n}</b>bài đã chấm${roster.length ? ' / ' + roster.length + ' SV' : ''}</div><div><b>${fmt(s.mean)}</b>điểm trung bình</div><div><b>${s.pass}</b>bài từ 4 điểm (${Math.round(100 * s.pass / s.n)}%)</div>` : '<div>Chưa có bài nào.</div>';
   $('tbody').innerHTML = rowsView().map(({ r, s }) => {
     const tags = [r.note ? '<span class="tag w">tô nhiều</span>' : '', r.blank ? `<span class="tag">${r.blank} trống</span>` : '', roster.length && !s ? '<span class="tag r">ngoài DS</span>' : ''].join('');
-    return `<tr class="click" data-sbd="${esc(r.sbd)}"><td class="num" style="text-align:left">${esc(r.sbd)}</td><td>${esc(s?.name || '')}${s?.lop ? `<div class="mute">${esc(s.lop)}</div>` : ''}</td><td>${esc(r.made)}</td><td class="num">${r.ok}/${N}</td><td class="num"><b>${fmt(r.score)}</b></td><td>${tags}</td></tr>`;
+    return `<tr class="click" data-sbd="${esc(r.sbd)}"><td class="num" style="text-align:left">${esc(r.sbd)}</td><td>${esc(s?.name || '')}${s?.lop ? `<div class="mute">${esc(s.lop)}</div>` : ''}</td><td>${esc(r.made)}</td><td class="num">${r.ok}/${nQ()}</td><td class="num"><b>${fmt(r.score)}</b></td><td>${tags}</td></tr>`;
   }).join('');
   const done = new Set(R.map(r => r.sbd)), miss = roster.filter(x => !done.has(x.sbd));
   $('missH').hidden = !roster.length || !miss.length;
@@ -384,7 +374,7 @@ function renderDetail() {
       api('getImage', r.img).then(u => { if (D && D.r === r && /^data:image\//.test(u)) $('dImgBox').innerHTML = `<img class="shot" alt="Ảnh phần trả lời của SBD ${esc(r.sbd)}" src="${u}">`; })
         .catch(() => { if (D && D.r === r) $('dImgBox').innerHTML = '<p class="mute">Không tải được ảnh.</p>'; }); }
   } else $('dImgBox').innerHTML = '<p class="mute">Không có ảnh lưu kèm bài này.</p>';
-  $('dInfo').textContent = `Mã đề ${r.made} · ${g ? `Đúng ${g.ok}/${N} · ${fmt(g.score)} điểm` : 'chưa có đáp án'} · chấm lúc ${new Date(r.ts).toLocaleString('vi-VN')}. Chạm vào câu để sửa.`;
+  $('dInfo').textContent = `Mã đề ${r.made} · ${g ? `Đúng ${g.ok}/${nQ()} · ${fmt(g.score)} điểm` : 'chưa có đáp án'} · chấm lúc ${new Date(r.ts).toLocaleString('vi-VN')}. Chạm vào câu để sửa.`;
   $('dGrid').innerHTML = gridHtml(ans, [], g);
 }
 $('dGrid').addEventListener('click', e => { const b = e.target.closest('.q'); if (!b) return; D.ans[+b.dataset.i] = cycle(D.ans[+b.dataset.i]); renderDetail(); });
@@ -410,9 +400,9 @@ function itemAnalysis(mode) {
     if (mode !== 'bank' && r.made !== mode) continue;
     r.ans.forEach((a, i) => {
       const id = mode === 'bank' ? (e.map?.[r.made]?.[i] || `${r.made}-${i + 1}`) : String(i + 1);
-      let it = items.get(id); if (!it) items.set(id, it = { id, n: 0, ok: 0, cnt: { A: 0, B: 0, C: 0, D: 0, '': 0 }, keyCnt: { A: 0, B: 0, C: 0, D: 0 }, uN: 0, uOk: 0, lN: 0, lOk: 0, ord: i });
+      let it = items.get(id); if (!it) items.set(id, it = { id, n: 0, ok: 0, cnt: Object.fromEntries([...OPTS(), ''].map(o => [o, 0])), uN: 0, uOk: 0, lN: 0, lOk: 0, ord: i });
       const right = a === key[i];
-      it.n++; it.ok += right; it.cnt[a || '']++;
+      it.n++; it.ok += right; it.cnt[a || ''] = (it.cnt[a || ''] || 0) + 1;
       if (up.has(r)) { it.uN++; it.uOk += right; } if (lo.has(r)) { it.lN++; it.lOk += right; }
       // phương án theo vị trí của đáp án đúng (khi gộp nhiều mã đề, vị trí đúng khác nhau)
       it.right = (it.right || 0) + right; it.blank = it.cnt[''];
@@ -432,7 +422,7 @@ function renderStats() {
   $('hist').innerHTML = bins.map(b => `<div style="height:${(100 * b / mx).toFixed(1)}%"><span>${b || ''}</span></div>`).join('');
   const codes = [...new Set(R.map(r => r.made))].sort();
   $('byCode').innerHTML = codes.map(c => { const t = stats(R.filter(r => r.made === c)); return `<tr><td>${esc(c)}</td><td class="num">${t.n}</td><td class="num">${fmt(t.mean)}</td><td class="num">${fmt(t.max)}</td><td class="num">${fmt(t.min)}</td></tr>`; }).join('');
-  const hasMap = codes.some(c => e.map?.[c]?.length === N);
+  const hasMap = codes.some(c => e.map?.[c]?.length === nQ());
   const sel = $('itemMode'), prev = sel.value;
   sel.innerHTML = (hasMap ? '<option value="bank">Gộp theo câu hỏi ngân hàng (mọi mã đề)</option>' : '') + codes.map(c => `<option value="${esc(c)}">Mã đề ${esc(c)} – theo số câu</option>`).join('');
   if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
@@ -449,7 +439,7 @@ function renderItems() {
       distHtml = [[it.ok, '#4fc1c6', 'đúng'], [wrong, '#7d8bd1', 'sai'], [it.cnt[''], '#3a4677', 'trống']].filter(x => x[0]).map(([v, c, t]) => `<i style="width:${(100 * v / it.n).toFixed(1)}%;background:${c}" title="${t}: ${v}">${v}</i>`).join('');
     } else {
       const key = e.keys[mode][it.ord];
-      distHtml = ['A', 'B', 'C', 'D', ''].filter(o => it.cnt[o]).map(o => `<i style="width:${(100 * it.cnt[o] / it.n).toFixed(1)}%;background:${o === key ? '#4fc1c6' : o ? '#7d8bd1' : '#3a4677'}" title="${o || 'trống'}: ${it.cnt[o]}">${o || '–'}${it.cnt[o]}</i>`).join('');
+      distHtml = [...OPTS(), ''].filter(o => it.cnt[o]).map(o => `<i style="width:${(100 * it.cnt[o] / it.n).toFixed(1)}%;background:${o === key ? '#4fc1c6' : o ? '#7d8bd1' : '#3a4677'}" title="${o || 'trống'}: ${it.cnt[o]}">${o || '–'}${it.cnt[o]}</i>`).join('');
     }
     const tags = [it.p < 0.3 ? '<span class="tag r">khó</span>' : '', it.p > 0.9 ? '<span class="tag">dễ</span>' : '', it.n >= 10 && it.d < 0 ? '<span class="tag r">D âm</span>' : it.n >= 10 && it.d < 0.2 ? '<span class="tag w">PB kém</span>' : ''].join('');
     return `<tr><td>${esc(it.id)}</td><td class="num">${it.n}</td><td><div style="display:flex;gap:8px;align-items:center"><div class="bar" style="flex:1"><i style="width:${(100 * it.p).toFixed(0)}%"></i></div><span>${Math.round(100 * it.p)}%</span></div></td><td class="num">${it.d.toFixed(2).replace('.', ',')}</td><td><div class="dist">${distHtml}</div></td><td>${tags}</td></tr>`;
@@ -465,12 +455,12 @@ function sheetRows() {
 }
 function reportSheets() {
   const L = [...res()].sort((a, b) => a.sbd.localeCompare(b.sbd));
-  const hasMap = Object.values(ex().map || {}).some(m => m?.length === N);
+  const hasMap = Object.values(ex().map || {}).some(m => m?.length === nQ());
   const items = itemAnalysis(hasMap ? 'bank' : (L[0]?.made || '')).sort((a, b) => String(a.id).localeCompare(String(b.id), 'vi', { numeric: true }));
   const done = new Set(L.map(r => r.sbd)), miss = (ex().roster || []).filter(x => !done.has(x.sbd));
   const sheets = [
     { name: 'Ket qua', rows: sheetRows(), numCols: [1, 7, 8, 9] },
-    { name: 'Bai lam', rows: [['Số báo danh', 'Mã đề', ...Array.from({ length: N }, (_, i) => String(i + 1))], ...L.map(r => [r.sbd, r.made, ...r.ans.map(a => a || '')])] },
+    { name: 'Bai lam', rows: [['Số báo danh', 'Mã đề', ...Array.from({ length: nQ() }, (_, i) => String(i + 1))], ...L.map(r => [r.sbd, r.made, ...r.ans.map(a => a || '')])] },
     { name: 'Thong ke cau hoi', rows: [[hasMap ? 'Mã câu (ngân hàng)' : 'Câu', 'Số bài', 'Số đúng', 'Tỷ lệ đúng', 'Độ phân biệt D', 'Số bỏ trống'], ...items.map(it => [it.id, it.n, it.ok, Math.round(it.p * 1000) / 1000, Math.round(it.d * 100) / 100, it.cnt['']])], numCols: [2, 3, 4, 5, 6] }
   ];
   if (miss.length) sheets.push({ name: 'Chua cham', rows: [['Số báo danh', 'MSSV', 'Họ và tên', 'Lớp'], ...miss.map(x => [x.sbd, x.mssv, x.name, x.lop])] });
@@ -499,12 +489,25 @@ function renderExams() {
     return `<div class="ex ${id === S.examId ? 'on' : ''}"><div><b>${esc(e.name)}</b><div class="mute">${esc(e.date || '')} · ${Object.keys(e.keys || {}).length} mã đề · ${(e.roster || []).length} SV · ${n} bài đã chấm</div></div>${id === S.examId ? '<span class="tag">đang chọn</span>' : `<button data-pick="${esc(id)}">Chọn</button>`}</div>`; }).join('');
   const e = ex(); if (!e) return;
   $('exName').value = e.name; $('exDate').value = e.date || '';
-  renderKeys(); renderRoster();
+  const T = tplOf(e);
+  $('exTpl').innerHTML = Object.values(TPLS).map(t => `<option value="${esc(t.id)}" ${t.id === T.id ? 'selected' : ''}>${esc(t.name)} – ${t.count} câu</option>`).join('');
+  note('tplInfo', `${T.count} câu, phương án ${T.opts.split('').join('/')}, số báo danh ${T.sbd?.xs.length || 0} chữ số${T.made ? `, mã đề ${T.made.xs.length} chữ số` : ', không có ô mã đề'}.`);
+  renderKeys(); renderRoster(); applyTplUi();
 }
+function applyTplUi() {
+  $('fSbd').maxLength = sbdLen() || 12; $('fMade').maxLength = madeLen() || 3;
+  $('keyHelp').textContent = `Mỗi mã đề: ${nQ()} chữ cái ${OPTS()[0]}–${OPTS().slice(-1)} theo thứ tự câu 1 → ${nQ()}.`;
+}
+$('exTpl').addEventListener('change', async ev => {
+  const e = ex(), T = TPLS[ev.target.value], bad = Object.values(e.keys || {}).some(k => k.length && k.length !== T.count);
+  if (res().length && !(await ask(`Kỳ thi đã có ${res().length} bài chấm theo mẫu cũ. Vẫn đổi sang “${T.name}”?`))) return renderExams();
+  if (bad && !(await ask(`Đáp án hiện có không đủ ${T.count} câu của mẫu mới; sẽ phải nhập lại. Tiếp tục?`))) return renderExams();
+  e.opts = { ...(e.opts || {}), tpl: T.id }; putExam(e); renderAll();
+});
 $('exams').addEventListener('click', e => { const id = e.target.dataset?.pick; if (id) { S.examId = id; saveLocal(); renderAll(); } });
 $('btnNewExam').addEventListener('click', async () => {
   const name = await ask('Tên kỳ thi mới:', 'CH2007 – ' + today()); if (!name) return;
-  const e = { id: uid(), name: name.trim(), date: today(), keys: {}, map: {}, roster: [], created: Date.now() };
+  const e = { id: uid(), name: name.trim(), date: today(), keys: {}, map: {}, opts: { tpl: tpl().id }, roster: [], created: Date.now() };
   S.exams[e.id] = e; S.examId = e.id; putExam(e); renderAll();
   note('keyNote', 'Kỳ thi mới chưa có đáp án: nhập Excel, chụp phiếu đáp án hoặc gõ tay.');
 });
@@ -526,15 +529,15 @@ function renderKeys() {
   const K = ex().keys;
   $('keys').innerHTML = Object.keys(K).sort().map(k => `<div class="keyrow">
     <input class="code" data-code="${esc(k)}" value="${esc(k)}" maxlength="3" inputmode="numeric" aria-label="Mã đề">
-    <input class="ans" data-key="${esc(k)}" value="${esc(K[k])}" maxlength="40" aria-label="Đáp án mã ${esc(k)}" autocapitalize="characters">
-    <span class="mute" data-len="${esc(k)}">${K[k].length}/40</span><button data-rm="${esc(k)}">Xoá</button></div>`).join('') || '<p class="mute">Chưa có mã đề nào.</p>';
+    <input class="ans" data-key="${esc(k)}" value="${esc(K[k])}" maxlength="${nQ()}" aria-label="Đáp án mã ${esc(k)}" autocapitalize="characters">
+    <span class="mute" data-len="${esc(k)}">${K[k].length}/${nQ()}</span><button data-rm="${esc(k)}">Xoá</button></div>`).join('') || '<p class="mute">Chưa có mã đề nào.</p>';
 }
 let keyT = null; const saveKeys = () => { clearTimeout(keyT); keyT = setTimeout(() => putExam(ex()), 600); };
 $('keys').addEventListener('input', e => {
   const t = e.target; if (t.dataset.key === undefined) return;
-  const v = t.value.toUpperCase().replace(/[^ABCD]/g, ''); if (v !== t.value) t.value = v;
-  ex().keys[t.dataset.key] = v; document.querySelector(`[data-len="${t.dataset.key}"]`).textContent = v.length + '/40';
-  note('keyNote', v.length === 40 ? '' : `Mã ${t.dataset.key} mới có ${v.length}/40 đáp án.`); saveKeys();
+  const v = t.value.toUpperCase().replace(new RegExp(`[^${OPTS()}]`, 'g'), '').slice(0, nQ()); if (v !== t.value) t.value = v;
+  ex().keys[t.dataset.key] = v; document.querySelector(`[data-len="${t.dataset.key}"]`).textContent = v.length + '/' + nQ();
+  note('keyNote', v.length === nQ() ? '' : `Mã ${t.dataset.key} mới có ${v.length}/${nQ()} đáp án.`); saveKeys();
 });
 $('keys').addEventListener('change', e => {
   const t = e.target; if (t.dataset.code === undefined) return;
@@ -561,17 +564,17 @@ $('xfile').addEventListener('change', async e => {
     let n = 0;
     for (const row of grid(wb.SheetNames[0])) {
       const code = String(row[0] ?? '').trim(); if (!/^\d{3}$/.test(code)) continue;
-      const ans = row.slice(1, N + 1).map(v => String(v ?? '').trim().toUpperCase()).join('');
-      if (/^[ABCD]{40}$/.test(ans)) { ex().keys[code] = ans; n++; }
+      const ans = row.slice(1, nQ() + 1).map(v => String(v ?? '').trim().toUpperCase()).join('');
+      if (new RegExp(`^[${OPTS()}]{${nQ()}}$`).test(ans)) { ex().keys[code] = ans; n++; }
     }
     const mapSheet = wb.SheetNames.find(s => /ngu[oồ]n/i.test(s.normalize('NFC')) || /nguon/i.test(s));
     let m = 0;
     if (mapSheet) for (const row of grid(mapSheet)) {
       const code = String(row[0] ?? '').trim(); if (!/^\d{3}$/.test(code)) continue;
-      const ids = row.slice(1, N + 1).map(v => String(v ?? '').trim()); if (ids.filter(Boolean).length === N) { (ex().map ||= {})[code] = ids; m++; }
+      const ids = row.slice(1, nQ() + 1).map(v => String(v ?? '').trim()); if (ids.filter(Boolean).length === nQ()) { (ex().map ||= {})[code] = ids; m++; }
     }
     renderKeys(); putExam(ex());
-    note('keyNote', n ? `Đã nhập đáp án ${n} mã đề${m ? `, kèm nguồn câu hỏi của ${m} mã đề` : ''}.` : 'Không tìm thấy dòng hợp lệ (cột A: mã đề 3 chữ số, 40 cột tiếp theo: A–D).');
+    note('keyNote', n ? `Đã nhập đáp án ${n} mã đề${m ? `, kèm nguồn câu hỏi của ${m} mã đề` : ''}.` : `Không tìm thấy dòng hợp lệ (cột A: mã đề 3 chữ số, ${nQ()} cột tiếp theo: ${OPTS()}).`);
   } catch (err) { note('keyNote', 'Không đọc được file này.'); }
 });
 $('btnScanKey').addEventListener('click', () => $('kfile').click());
@@ -579,7 +582,7 @@ $('kfile').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   const r = readCanvas(await fileCanvas(f));
   if (!r.ok) return note('keyNote', 'Không đọc được phiếu đáp án: ' + r.error);
-  if (!/^\d{3}$/.test(r.made)) return note('keyNote', 'Phiếu đáp án chưa tô rõ mã đề (đọc được: ' + r.made + ').');
+  if (madeLen() && !/^\d+$/.test(r.made)) return note('keyNote', 'Phiếu đáp án chưa tô rõ mã đề (đọc được: ' + r.made + ').');
   const ans = r.answers.join(''), missing = r.answers.map((a, i) => a ? 0 : i + 1).filter(Boolean);
   if (missing.length) return note('keyNote', `Phiếu đáp án mã ${r.made} còn câu chưa tô hoặc tô nhiều ô: ${missing.join(', ')}.`);
   if (ex().keys[r.made] && ex().keys[r.made] !== ans && !(await ask(`Thay đáp án hiện có của mã ${r.made} bằng đáp án vừa chụp?`))) return;

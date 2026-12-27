@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1433">
+<title>Ngân hàng câu hỏi và trộn đề</title>
+<link rel="stylesheet" href="chung.css?v=2">
+<style>
+nav.tabs{display:flex;gap:6px;margin:12px 0}
+nav.tabs button{flex:1}
+nav.tabs button[aria-selected=true]{background:var(--blue);border-color:var(--blue);font-weight:700}
+.top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.top select{flex:1 1 260px;width:auto}
+.top button{flex:0 0 auto}
+td.txt{max-width:520px}
+td.txt .o{color:var(--mute);font-size:13px}
+td.txt img{max-width:160px;background:#fff;border-radius:4px;display:block;margin-top:4px}
+.dlg{position:fixed;inset:0;background:rgba(3,8,25,.75);display:grid;place-items:center;padding:12px;z-index:20}
+.dlg .card{width:min(760px,100%);max-height:92vh;overflow:auto}
+.opt{display:grid;grid-template-columns:34px 1fr;gap:8px;align-items:center;margin:6px 0}
+.opt b{text-align:center}
+.prev{background:#fff;color:#111;border-radius:8px;padding:10px 12px;font-family:"Times New Roman",serif;font-size:16px}
+.kh td input{width:90px;min-height:38px;padding:6px}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;border:1px solid var(--line);font-size:12px;color:var(--mute);margin-right:4px}
+.mono{font-family:ui-monospace,Menlo,monospace;letter-spacing:1px;font-size:14px;word-break:break-all}
+</style>
+</head>
+<body>
+<header class="hdr"><b>Ngân hàng câu hỏi &amp; trộn đề</b><a href="index.html">Chấm bài</a><a href="mauphieu.html">Mẫu phiếu</a></header>
+<main class="wrap">
+  <p class="flag" id="conn"></p>
+  <div class="top">
+    <label class="mute" for="hpSel">Học phần</label>
+    <select id="hpSel"></select>
+    <button id="btnHpNew">Thêm học phần</button>
+    <button id="btnHpEdit">Thông tin học phần</button>
+  </div>
+  <p class="mute" id="saveState"></p>
+
+  <div id="empty" class="card" hidden>
+    <h2>Chưa có học phần nào</h2>
+    <p class="mute">Bấm “Thêm học phần”, sau đó thêm câu hỏi bằng tay hoặc nhập từ file Excel theo mẫu.</p>
+  </div>
+
+  <div id="body" hidden>
+    <nav class="tabs" role="tablist">
+      <button role="tab" id="tab-q" aria-selected="true">Câu hỏi <span id="qCount"></span></button>
+      <button role="tab" id="tab-m" aria-selected="false">Trộn đề</button>
+    </nav>
+
+    <!-- ===== CÂU HỎI ===== -->
+    <section id="v-q">
+      <div class="row">
+        <button class="pri" id="btnAdd">Thêm câu hỏi</button>
+        <button id="btnImp">Nhập từ Excel</button><input type="file" id="impFile" accept=".xlsx,.xls,.csv" hidden>
+        <button id="btnTpl">Tải file Excel mẫu</button>
+        <button id="btnExp">Xuất ngân hàng ra Excel</button>
+      </div>
+      <p class="flag" id="qNote"></p>
+      <div class="card" style="padding:10px 12px">
+        <div class="mute" id="qStats"></div>
+        <div class="fields" style="margin:8px 0 0">
+          <label>Phần / chương<select id="fPart"></select></label>
+          <label>Mức độ<select id="fLvl"><option value="">Tất cả</option><option>NB</option><option>TH</option><option>VD</option></select></label>
+          <label>Tìm trong nội dung<input id="fText" placeholder="từ khoá…"></label>
+        </div>
+      </div>
+      <div class="scroll"><table><thead><tr><th>Mã</th><th>Phần</th><th>Loại</th><th>Nội dung</th><th>Đ.án</th><th></th></tr></thead><tbody id="qBody"></tbody></table></div>
+    </section>
+
+    <!-- ===== TRỘN ĐỀ ===== -->
+    <section id="v-m" hidden>
+      <div class="card">
+        <h2>1. Khung đề</h2>
+        <p class="mute">Số câu lấy từ mỗi phần. Có thể đặt thêm tổng số câu theo mức độ (để trống nếu không cần).</p>
+        <div class="scroll"><table class="kh"><thead><tr><th>Phần</th><th class="num">Có trong ngân hàng (NB/TH/VD)</th><th>Số câu trong đề</th></tr></thead><tbody id="khBody"></tbody>
+          <tfoot><tr><th>Tổng</th><th></th><th id="khTotal"></th></tr></tfoot></table></div>
+        <div class="fields">
+          <label>Số câu NB<input id="lvNB" type="number" min="0" placeholder="tuỳ ý"></label>
+          <label>Số câu TH<input id="lvTH" type="number" min="0" placeholder="tuỳ ý"></label>
+          <label>Số câu VD<input id="lvVD" type="number" min="0" placeholder="tuỳ ý"></label>
+        </div>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <h2>2. Mã đề và cách trộn</h2>
+        <div class="fields">
+          <label>Số mã đề<input id="mN" type="number" min="1" max="30" value="6"></label>
+          <label>Mã đề bắt đầu<input id="mStart" inputmode="numeric" value="101" maxlength="3"></label>
+          <label>Chọn câu cho các mã đề<select id="mMode"><option value="diff">Mỗi mã đề chọn bộ câu riêng (dùng đều ngân hàng)</option><option value="same">Mọi mã đề cùng bộ câu, chỉ đảo thứ tự</option></select></label>
+          <label>Thứ tự câu<select id="mOrder"><option value="part">Theo phần, đảo trong từng phần</option><option value="random">Đảo ngẫu nhiên toàn đề</option><option value="none">Giữ nguyên theo phần và mã câu</option></select></label>
+        </div>
+        <label class="mute"><input type="checkbox" id="mShuf" checked> Đảo vị trí các phương án (trừ câu đánh dấu “không đảo”)</label><br>
+        <label class="mute"><input type="checkbox" id="mBal" checked> Cân bằng số đáp án A/B/C/D trong mỗi mã đề</label>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <h2>3. Thông tin in trên đề và kỳ thi chấm bài</h2>
+        <div class="fields">
+          <label>Tên kỳ thi (dùng ở trang chấm bài)<input id="eName"></label>
+          <label>Loại kỳ thi<select id="eType"><option value="ck">Cuối kỳ</option><option value="gk">Giữa kỳ</option></select></label>
+          <label>Thời gian làm bài (phút)<input id="eTime" type="number" min="5" value="60"></label>
+          <label>Ngày thi<input id="eDate" type="date"></label>
+          <label>Mẫu phiếu trả lời<select id="eTpl"></select></label>
+        </div>
+      </div>
+      <div class="row"><button class="pri" id="btnMix">Trộn đề</button></div>
+      <p class="flag" id="mixNote"></p>
+      <div class="card" id="mixOut" hidden>
+        <h2>Kết quả trộn</h2>
+        <div class="scroll"><table><thead><tr><th>Mã đề</th><th>Đáp án</th><th>A/B/C/D</th><th>NB/TH/VD</th></tr></thead><tbody id="mixBody"></tbody></table></div>
+        <p class="mute" id="mixOverlap"></p>
+        <div class="row">
+          <button class="pri" id="btnZip">Tải bộ đề Word + ma trận đáp án (.zip)</button>
+          <button id="btnExam">Tạo kỳ thi ở trang chấm bài</button>
+        </div>
+        <p class="flag" id="outNote"></p>
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- hộp sửa câu hỏi -->
+<div class="dlg" id="qDlg" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="qDlgT">
+  <h2 id="qDlgT">Câu hỏi</h2>
+  <div class="fields">
+    <label>Mã câu<input id="qId"></label>
+    <label>Phần / chương<input id="qPart" list="partList"></label><datalist id="partList"></datalist>
+    <label>Mức độ<select id="qLvl"><option>NB</option><option>TH</option><option>VD</option></select></label>
+    <label>Loại<select id="qTyp"><option value="LT">Lý thuyết</option><option value="BT">Bài tập</option></select></label>
+  </div>
+  <label class="mute">Nội dung câu hỏi <span class="mute">(chỉ số dưới: <code>m_{r}</code>, chỉ số trên: <code>m^{3}</code>)</span><textarea id="qText" rows="3"></textarea></label>
+  <div id="qOpts"></div>
+  <div class="fields">
+    <label>Đáp án đúng<select id="qAns"></select></label>
+    <label>Hình minh hoạ<input type="file" id="qImgF" accept="image/*"></label>
+  </div>
+  <div id="qImgBox"></div>
+  <label class="mute"><input type="checkbox" id="qFixed"> Không đảo phương án (ví dụ có “Cả A và B đều đúng”)</label>
+  <label class="mute" style="display:block;margin-top:8px">Lời giải / ghi chú (không in trên đề)<textarea id="qSol" rows="2"></textarea></label>
+  <h3>Xem trước</h3>
+  <div class="prev" id="qPrev"></div>
+  <p class="flag" id="qErr"></p>
+  <div class="row"><button class="pri" id="qOk">Lưu câu hỏi</button><button id="qCancel">Huỷ</button></div>
+</div></div>
+
+<!-- hộp thông tin học phần -->
+<div class="dlg" id="hpDlg" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="hpDlgT">
+  <h2 id="hpDlgT">Thông tin học phần</h2>
+  <div class="fields">
+    <label>Mã học phần<input id="hMa" placeholder="CH2007"></label>
+    <label>Tên học phần<input id="hTen" placeholder="Nhập môn Kỹ thuật Hóa học"></label>
+    <label>Đơn vị (dòng 1 ô đầu đề thi)<input id="hTruong" placeholder="Trường Hoá &amp; KHSS"></label>
+    <label>Đơn vị (dòng 2)<input id="hKhoa" placeholder="Khoa KT Hóa học"></label>
+    <label>Số phương án mỗi câu<select id="hNopt"><option value="4">4 (A–D)</option><option value="5">5 (A–E)</option></select></label>
+  </div>
+  <p class="flag" id="hErr"></p>
+  <div class="row"><button class="pri" id="hOk">Lưu</button><button id="hCancel">Huỷ</button><button class="warn" id="hDel">Xoá học phần</button></div>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="config.js"></script>
+<script src="api.js?v=2"></script>
+<script src="omr-core.js?v=2"></script>
+<script src="mau-co-san.js?v=2"></script>
+<script src="tron-de.js?v=2"></script>
+<script src="nganhang.js?v=2"></script>
+</body>
+</html>

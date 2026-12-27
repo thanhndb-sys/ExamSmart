@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Chấm trắc nghiệm CH2007</title>
+<title>Chấm trắc nghiệm</title>
 <meta name="theme-color" content="#0b1433">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="../icon-192.png">
@@ -19,6 +19,7 @@ h2{font-size:26px;margin:4px 0 10px}h3{font-size:19px;margin:18px 0 8px}
 button,select,input,textarea{font:inherit;color:inherit}
 button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:0 16px;cursor:pointer}
 button.pri{background:var(--teal);color:#06122e;border:0;font-weight:700}
+a.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:0 16px;color:var(--ink);text-decoration:none}
 button.warn{border-color:var(--red);color:#ffb4a6}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
 input,select{background:var(--deep);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:16px;min-height:44px}
@@ -43,7 +44,7 @@ nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:1
 nav button{padding:0 6px;font-size:15px}
 nav button[aria-selected=true]{background:var(--blue);border-color:var(--blue);font-weight:700}
 </style>
-<header class="hdr"><b>Chấm trắc nghiệm CH2007</b><a id="sheetLink" target="_blank" rel="noopener" hidden>Dữ liệu trên Google Drive ↗</a></header>
+<header class="hdr"><b>Chấm trắc nghiệm</b><a href="nganhang.html">Ngân hàng đề</a><a href="mauphieu.html">Mẫu phiếu</a><a id="sheetLink" target="_blank" rel="noopener" hidden>Dữ liệu ↗</a></header>
 <div class="top"><label for="examSel">Kỳ thi</label><select id="examSel"></select></div>
 <nav role="tablist">
   <button role="tab" id="tab-scan" aria-selected="true">Chấm bài</button>
@@ -214,8 +215,12 @@ tbody tr.click:hover{background:rgba(59,79,216,.15)}
       <label>Ngày thi<input id="exDate" type="date"></label>
     </div>
 
+    <h3>Mẫu phiếu trả lời</h3>
+    <div class="row"><select id="exTpl" style="flex:1 1 280px" aria-label="Mẫu phiếu trả lời"></select><a class="btn" href="mauphieu.html">Thêm mẫu phiếu…</a></div>
+    <p class="mute" id="tplInfo"></p>
+
     <h3>Đáp án</h3>
-    <p class="mute">Mỗi mã đề: 40 chữ cái A–D theo thứ tự câu 1 → 40. Có thể nhập file Excel cùng cấu trúc “Dap_an_CH2007_2026.xlsx” (sheet đầu là ma trận đáp án; nếu có sheet “Nguon cau hoi”, ứng dụng dùng để thống kê theo câu hỏi ngân hàng), hoặc chụp một phiếu đã tô đúng đáp án và mã đề.</p>
+    <p class="mute"><span id="keyHelp">Mỗi mã đề: 40 chữ cái A–D theo thứ tự câu 1 → 40.</span> Đáp án do trang “Ngân hàng câu hỏi” trộn đề sẽ tự có ở đây. Có thể nhập file Excel cùng cấu trúc “Dap_an_CH2007_2026.xlsx” (sheet đầu là ma trận đáp án; nếu có sheet “Nguon cau hoi”, ứng dụng dùng để thống kê theo câu hỏi ngân hàng), hoặc chụp một phiếu đã tô đúng đáp án và mã đề.</p>
     <div class="row">
       <button id="btnImport">Nhập đáp án từ Excel</button><input type="file" id="xfile" accept=".xlsx,.xls,.csv" hidden>
       <button id="btnScanKey">Chụp phiếu đáp án</button><input type="file" id="kfile" accept="image/*" capture="environment" hidden>
@@ -259,7 +264,9 @@ tbody tr.click:hover{background:rgba(59,79,216,.15)}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="config.js"></script>
-<script src="omr-core.js?v=1"></script>
-<script src="app.js?v=1"></script>
+<script src="api.js?v=2"></script>
+<script src="omr-core.js?v=2"></script>
+<script src="mau-co-san.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>
