@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chấm trắc nghiệm CH2007</title>
+<meta name="theme-color" content="#0b1433">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b1433;--panel:#14204a;--deep:#0e1940;--line:#26346b;--ink:#eef2ff;--mute:#a9b4d8;--teal:#4fc1c6;--blue:#3b4fd8;--yel:#f7e463;--red:#e8452c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.1;margin:0}
+h2{font-size:26px;margin:4px 0 10px}h3{font-size:19px;margin:18px 0 8px}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:0 16px;cursor:pointer}
+button.pri{background:var(--teal);color:#06122e;border:0;font-weight:700}
+button.warn{border-color:var(--red);color:#ffb4a6}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+input,select{background:var(--deep);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:16px;min-height:44px}
+.wrap{max-width:1100px;margin:0 auto;padding:0 16px 48px}
+.mute{color:var(--mute);font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;align-items:center}
+.row>button{flex:1 1 150px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.hdr{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-bottom:1px solid var(--line);font-size:15px;max-width:1100px;margin:0 auto}
+.hdr b{font-family:"Red Hat Display";margin-right:auto;font-size:17px}
+.hdr a,#listNote a{color:var(--teal)}
+.top{max-width:1100px;margin:0 auto;padding:10px 16px 0;display:flex;gap:8px;align-items:center}
+.top label{font-size:13px;color:var(--mute)}
+.top select{flex:1}
+nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:10px 16px;max-width:1100px;margin:0 auto}
+nav button{padding:0 6px;font-size:15px}
+nav button[aria-selected=true]{background:var(--blue);border-color:var(--blue);font-weight:700}
+</style>
+<header class="hdr"><b>Chấm trắc nghiệm CH2007</b><a id="sheetLink" target="_blank" rel="noopener" hidden>Dữ liệu trên Google Drive ↗</a></header>
+<div class="top"><label for="examSel">Kỳ thi</label><select id="examSel"></select></div>
+<nav role="tablist">
+  <button role="tab" id="tab-scan" aria-selected="true">Chấm bài</button>
+  <button role="tab" id="tab-list" aria-selected="false">Kết quả <span id="cnt"></span></button>
+  <button role="tab" id="tab-stat" aria-selected="false">Thống kê</button>
+  <button role="tab" id="tab-exam" aria-selected="false">Kỳ thi</button>
+</nav>
+
+<style>
+.stage{position:relative;background:#050a1f;border-radius:14px;overflow:hidden;aspect-ratio:4/3;display:grid;place-items:center}
+.stage canvas.live{width:100%;height:100%;object-fit:contain;background:#050a1f}
+.guide{position:absolute;inset:9% 5%;border:2px dashed rgba(247,228,99,.75);border-radius:10px;pointer-events:none}
+.guide i{position:absolute;width:22px;height:22px;background:rgba(247,228,99,.85)}
+.guide i:nth-child(1){left:-11px;top:-11px}.guide i:nth-child(2){right:-11px;top:-11px}.guide i:nth-child(3){left:-11px;bottom:-11px}.guide i:nth-child(4){right:-11px;bottom:-11px}
+.hint{position:absolute;left:0;right:0;bottom:0;padding:12px 14px;background:linear-gradient(transparent,rgba(5,10,31,.95));font-size:16px;font-weight:500}
+.toast{position:absolute;left:12px;right:12px;top:12px;padding:12px 14px;border-radius:12px;background:rgba(17,163,107,.95);color:#fff;font-weight:700}
+.empty{padding:24px;text-align:center;color:var(--mute)}
+.empty svg{width:min(300px,80%);height:auto;display:block;margin:0 auto 12px}
+.opts{display:flex;gap:18px;flex-wrap:wrap;font-size:15px}
+.opts label{display:flex;gap:8px;align-items:center;min-height:44px}
+.opts input{width:22px;height:22px;min-height:0}
+.res-top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;margin-top:14px}
+@media(max-width:760px){.res-top{grid-template-columns:minmax(0,1fr)}}
+canvas.shot,img.shot{width:100%;border-radius:12px;background:#fff;display:block}
+.big{font:800 56px/1 "Red Hat Display";color:var(--yel)}
+.who{font-size:18px;font-weight:700;margin:6px 0 2px}
+.fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:12px 0}
+.fields label{font-size:13px;color:var(--mute);display:grid;gap:4px}
+.flag{color:var(--yel);font-size:14px}
+.qgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(68px,1fr));gap:6px;margin-top:12px}
+.q{min-height:44px;padding:0 6px;display:flex;align-items:center;justify-content:space-between;border-radius:8px;font-size:15px}
+.q span{color:var(--mute);font-size:12px}
+.q.ok{background:rgba(79,193,198,.18);border-color:var(--teal)}
+.q.no{background:rgba(232,69,44,.18);border-color:var(--red)}
+.q.bl{background:var(--deep);border-style:dashed}
+.q.fl{box-shadow:inset 0 0 0 2px var(--yel)}
+</style>
+<div class="wrap" id="setup" hidden><div class="card" style="border-color:var(--yel);margin-top:12px">
+  <h2 style="font-size:22px">Kết nối Google Drive</h2>
+  <p class="mute">Mở liên kết cài đặt riêng mà chủ ứng dụng gửi, hoặc dán nguyên liên kết đó vào ô dưới. Liên kết chỉ lưu trên máy này; không có nó thì không đọc hay ghi được dữ liệu.</p>
+  <div class="row"><input id="keyInp" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Dán liên kết cài đặt" style="flex:1 1 260px;font-family:ui-monospace,monospace"><button class="pri" id="btnKey" style="flex:0 0 auto">Lưu</button></div>
+  <p class="flag" id="setupNote"></p>
+</div></div>
+<main class="wrap">
+<section class="view" id="v-scan">
+  <div class="stage" id="stage">
+    <div class="empty" id="intro">
+      <svg viewBox="0 0 320 200" aria-hidden="true"><rect x="20" y="20" width="280" height="160" rx="6" fill="#fff"/><g fill="#0b1433"><rect x="30" y="30" width="12" height="12"/><rect x="278" y="30" width="12" height="12"/><rect x="30" y="158" width="12" height="12"/><rect x="278" y="158" width="12" height="12"/></g><g fill="none" stroke="#9aa6c9" stroke-width="2"><circle cx="80" cy="70" r="7"/><circle cx="100" cy="70" r="7"/><circle cx="140" cy="70" r="7"/><circle cx="80" cy="95" r="7"/><circle cx="120" cy="95" r="7"/><circle cx="140" cy="95" r="7"/><circle cx="180" cy="70" r="7"/><circle cx="220" cy="70" r="7"/><circle cx="240" cy="70" r="7"/><circle cx="180" cy="95" r="7"/><circle cx="200" cy="95" r="7"/><circle cx="240" cy="95" r="7"/><circle cx="80" cy="120" r="7"/><circle cx="100" cy="120" r="7"/><circle cx="140" cy="120" r="7"/><circle cx="180" cy="120" r="7"/><circle cx="220" cy="120" r="7"/><circle cx="240" cy="120" r="7"/></g><g fill="#0b1433"><circle cx="120" cy="70" r="7"/><circle cx="100" cy="95" r="7"/><circle cx="200" cy="70" r="7"/><circle cx="220" cy="95" r="7"/><circle cx="120" cy="120" r="7"/><circle cx="200" cy="120" r="7"/></g><rect x="10" y="10" width="300" height="180" rx="10" fill="none" stroke="#f7e463" stroke-width="3" stroke-dasharray="10 8"/></svg>
+      Đặt phiếu trên mặt phẳng, đưa đủ <b>4 ô vuông đen ở góc</b> phần trả lời vào khung, giữ máy song song với phiếu. Tờ đọc rõ sẽ tự lưu; đặt tờ tiếp theo vào là máy chấm tiếp.
+    </div>
+  </div>
+  <div class="row">
+    <button class="pri" id="btnCam">Mở camera (chấm liên tục)</button>
+    <button id="btnPhoto">Chụp / chọn ảnh</button>
+    <input type="file" id="file" accept="image/*" capture="environment" hidden>
+  </div>
+  <div class="card" id="quick" hidden style="margin:12px 0;border-color:var(--teal)">
+    <div id="quickMsg" style="font-size:18px;font-weight:700;margin-bottom:10px"></div>
+    <button class="pri" id="btnNext" style="width:100%;min-height:64px;font-size:20px">Chụp tờ tiếp theo</button>
+  </div>
+  <div class="opts">
+    <label><input type="checkbox" id="optAuto" checked> Tờ đọc rõ thì tự lưu, chấm liên tục</label>
+    <label><input type="checkbox" id="optSound" checked> Âm báo</label>
+  </div>
+  <p class="mute" id="camNote"></p>
+
+  <div id="res" hidden>
+    <div class="res-top">
+      <div><canvas class="shot" id="shot"></canvas></div>
+      <div class="card">
+        <div class="mute">Điểm (thang 10)</div>
+        <div class="big" id="sScore">–</div>
+        <div id="sDetail" class="mute"></div>
+        <div class="who" id="sWho"></div>
+        <div class="fields">
+          <label>Mã đề<input id="fMade" inputmode="numeric" maxlength="3"></label>
+          <label>Số báo danh<input id="fSbd" inputmode="numeric" maxlength="6"></label>
+        </div>
+        <div id="sFlags" class="flag"></div>
+        <div class="row"><button class="pri" id="btnSave">Lưu &amp; chấm tờ tiếp</button><button id="btnDrop">Bỏ, chụp lại</button></div>
+      </div>
+    </div>
+    <p class="mute">Chạm vào một câu để sửa lựa chọn (A → B → C → D → bỏ trống). Viền vàng: câu máy chưa chắc chắn, nên đối chiếu với ảnh.</p>
+    <div class="qgrid" id="qgrid"></div>
+  </div>
+</section>
+
+<style>
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{color:var(--mute);font-weight:500;font-size:13px}
+td.num,th.num{font-variant-numeric:tabular-nums;text-align:right}
+.scroll{overflow-x:auto}
+tbody tr.click{cursor:pointer}
+tbody tr.click:hover{background:rgba(59,79,216,.15)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:8px 0 4px}
+.kpis div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:14px;color:var(--mute)}
+.kpis b{font:800 28px/1.1 "Red Hat Display";display:block;color:var(--yel)}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--deep);border:1px solid var(--line);color:var(--mute);margin-left:4px}
+.tag.w{border-color:var(--yel);color:var(--yel)}.tag.r{border-color:var(--red);color:#ffb4a6}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap}
+.toolbar input{flex:1 1 200px}
+</style>
+<section class="view" id="v-list" hidden>
+  <h2 id="listTitle">Kết quả</h2>
+  <div class="kpis" id="kpis"></div>
+  <div class="row">
+    <button class="pri" id="btnReport">Tạo báo cáo Google Sheets</button>
+    <button id="btnCopy">Sao chép bảng</button>
+    <button id="btnSync" hidden>Lưu lại</button>
+  </div>
+  <p class="mute" id="listNote"></p>
+  <div class="toolbar"><input id="q" placeholder="Tìm SBD, họ tên, lớp…" aria-label="Tìm kiếm"><select id="sort" aria-label="Sắp xếp"><option value="ts">Mới chấm trước</option><option value="sbd">Theo SBD</option><option value="score">Điểm cao trước</option><option value="flag">Cần xem lại trước</option></select></div>
+  <div class="scroll"><table><thead><tr><th>SBD</th><th>Họ và tên</th><th>Mã đề</th><th class="num">Đúng</th><th class="num">Điểm</th><th>Ghi chú</th></tr></thead><tbody id="tbody"></tbody></table></div>
+  <h3 id="missH" hidden>Có trong danh sách nhưng chưa chấm</h3>
+  <p class="mute" id="miss"></p>
+  <div class="row"><button class="warn" id="btnClear">Xoá toàn bộ kết quả của kỳ thi này</button></div>
+</section>
+
+<style>
+.hist{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;align-items:end;height:170px;padding-top:8px}
+.hist div{background:var(--teal);border-radius:6px 6px 0 0;position:relative;min-height:2px}
+.hist div span{position:absolute;top:-20px;left:0;right:0;text-align:center;font-size:12px;color:var(--ink)}
+.hx{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;font-size:12px;color:var(--mute);text-align:center;margin-top:4px}
+.bar{height:10px;border-radius:5px;background:var(--deep);overflow:hidden;min-width:60px}
+.bar i{display:block;height:100%;background:var(--teal)}
+.dist{display:flex;gap:2px;height:20px;border-radius:5px;overflow:hidden;min-width:120px}
+.dist i{display:block;height:100%;font-size:11px;font-style:normal;color:#06122e;text-align:center;line-height:20px;overflow:hidden}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin:6px 0}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+</style>
+<section class="view" id="v-stat" hidden>
+  <h2 id="statTitle">Thống kê</h2>
+  <div id="statEmpty" class="mute">Chưa có bài nào được chấm trong kỳ thi này.</div>
+  <div id="statBody">
+    <div class="kpis" id="skpis"></div>
+    <h3>Phổ điểm</h3>
+    <div class="card"><div class="hist" id="hist"></div><div class="hx"><span>0–1</span><span>1–2</span><span>2–3</span><span>3–4</span><span>4–5</span><span>5–6</span><span>6–7</span><span>7–8</span><span>8–9</span><span>9–10</span></div></div>
+    <h3>Theo mã đề</h3>
+    <div class="scroll"><table><thead><tr><th>Mã đề</th><th class="num">Số bài</th><th class="num">Điểm TB</th><th class="num">Cao nhất</th><th class="num">Thấp nhất</th></tr></thead><tbody id="byCode"></tbody></table></div>
+    <h3>Phân tích từng câu hỏi</h3>
+    <div class="row"><select id="itemMode" aria-label="Cách gộp câu hỏi"></select></div>
+    <p class="mute">Tỷ lệ đúng: phần trăm sinh viên làm đúng. Độ phân biệt D = tỷ lệ đúng của nhóm 27% điểm cao trừ nhóm 27% điểm thấp; D &lt; 0,2 là câu phân biệt kém, D âm là câu đáng xem lại (có thể sai đáp án hoặc đề gây hiểu nhầm).</p>
+    <div class="legend"><span><i style="background:#4fc1c6"></i>Đáp án đúng</span><span><i style="background:#7d8bd1"></i>Phương án khác</span><span><i style="background:#3a4677"></i>Bỏ trống</span></div>
+    <div class="scroll"><table id="itemsTbl"><thead><tr><th>Câu</th><th class="num">Số bài</th><th>Tỷ lệ đúng</th><th class="num">D</th><th>A · B · C · D · trống</th><th></th></tr></thead><tbody id="items"></tbody></table></div>
+  </div>
+</section>
+
+<style>
+.exams{display:grid;gap:8px}
+.ex{display:flex;gap:10px;align-items:center;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--panel)}
+.ex.on{border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal)}
+.ex div{flex:1}
+.ex button{flex:none}
+.keyrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.keyrow .code{width:84px;flex:none}
+.keyrow .ans{flex:1 1 300px;font-family:ui-monospace,Menlo,monospace;letter-spacing:1px;text-transform:uppercase}
+</style>
+<section class="view" id="v-exam" hidden>
+  <h2>Kỳ thi</h2>
+  <div class="exams" id="exams"></div>
+  <div class="row"><button id="btnNewExam">Tạo kỳ thi mới</button></div>
+
+  <div class="card" style="margin-top:16px">
+    <h3 style="margin-top:0">Thông tin kỳ thi đang chọn</h3>
+    <div class="fields" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr)">
+      <label>Tên kỳ thi<input id="exName"></label>
+      <label>Ngày thi<input id="exDate" type="date"></label>
+    </div>
+
+    <h3>Đáp án</h3>
+    <p class="mute">Mỗi mã đề: 40 chữ cái A–D theo thứ tự câu 1 → 40. Có thể nhập file Excel cùng cấu trúc “Dap_an_CH2007_2026.xlsx” (sheet đầu là ma trận đáp án; nếu có sheet “Nguon cau hoi”, ứng dụng dùng để thống kê theo câu hỏi ngân hàng), hoặc chụp một phiếu đã tô đúng đáp án và mã đề.</p>
+    <div class="row">
+      <button id="btnImport">Nhập đáp án từ Excel</button><input type="file" id="xfile" accept=".xlsx,.xls,.csv" hidden>
+      <button id="btnScanKey">Chụp phiếu đáp án</button><input type="file" id="kfile" accept="image/*" capture="environment" hidden>
+      <button id="btnAddKey">Thêm mã đề</button>
+    </div>
+    <div id="keys"></div>
+    <p class="flag" id="keyNote"></p>
+
+    <h3>Danh sách sinh viên</h3>
+    <p class="mute">Nhập file Excel có các cột SBD, MSSV, Họ và tên, Lớp (dòng tiêu đề tự nhận diện; nếu không có tiêu đề thì theo đúng thứ tự đó). Kết quả chấm sẽ hiện kèm họ tên.</p>
+    <div class="row">
+      <button id="btnRoster">Nhập danh sách từ Excel</button><input type="file" id="rfile" accept=".xlsx,.xls,.csv" hidden>
+      <button class="warn" id="btnRosterClear">Xoá danh sách</button>
+    </div>
+    <p class="mute" id="rosterNote"></p>
+    <div class="scroll" id="rosterBox"></div>
+  </div>
+  <div class="row"><button class="warn" id="btnDelExam">Xoá kỳ thi này</button><button id="btnForget">Xoá khoá truy cập trên máy này</button></div>
+</section>
+</main>
+
+<style>
+.modal{position:fixed;inset:0;background:rgba(5,10,31,.8);display:grid;place-items:center;padding:12px;z-index:9}
+.modal>div{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;width:100%;max-width:520px;max-height:92vh;overflow:auto}
+#detail>div{max-width:900px}
+#items td:first-child{white-space:nowrap}
+@media(max-width:600px){#items td:nth-child(2),#itemsTbl th:nth-child(2){display:none}.dist{min-width:90px}}
+</style>
+<div class="modal" id="dlg" hidden><div>
+  <p id="dlgMsg" style="margin-top:0"></p>
+  <input id="dlgInp" hidden style="width:100%">
+  <div class="row"><button class="pri" id="dlgYes">Đồng ý</button><button id="dlgNo">Huỷ</button></div>
+</div></div>
+<div class="modal" id="detail" hidden><div>
+  <div class="row" style="margin-top:0;justify-content:space-between"><h3 style="margin:0" id="dTitle"></h3><button id="dClose" style="flex:none">Đóng</button></div>
+  <div id="dImgBox"></div>
+  <p class="mute" id="dInfo"></p>
+  <div class="qgrid" id="dGrid"></div>
+  <div class="row"><button class="pri" id="dSave">Lưu thay đổi</button><button class="warn" id="dDel">Xoá bài này</button></div>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="config.js"></script>
+<script src="omr-core.js?v=1"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>
